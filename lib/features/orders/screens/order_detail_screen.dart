@@ -1,0 +1,1385 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../models/order_model.dart';
+import '../../../shared/services/supabase_service.dart';
+
+class OrderDetailScreen extends StatefulWidget {
+  final OrderModel order;
+
+  const OrderDetailScreen({super.key, required this.order});
+
+  @override
+  State<OrderDetailScreen> createState() =>
+      _OrderDetailScreenState();
+}
+
+class _OrderDetailScreenState extends State<OrderDetailScreen> {
+  late OrderModel _order;
+  bool _isAnalysing = false;
+
+  static const _pink = Color(0xFFD4537E);
+  static const _black = Color(0xFF1A1015);
+  static const _cream = Color(0xFFFDF8F2);
+  static const _pinkBlush = Color(0xFFFBEAF0);
+  static const _pinkSoft = Color(0xFFF4C0D1);
+
+  @override
+  void initState() {
+    super.initState();
+    _order = widget.order;
+  }
+
+  Future<void> _updateStatus(String status) async {
+    await SupabaseService.instance.updateOrder(
+      orderId: _order.id,
+      status: status,
+    );
+    setState(() => _order = _order.copyWith(status: status));
+  }
+
+  Future<void> _deleteOrder() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        backgroundColor: Colors.white,
+        title: const Text(
+          'Delete order?',
+          style: TextStyle(
+            fontFamily: 'PlayfairDisplay',
+            fontSize: 18,
+          ),
+        ),
+        content: Text(
+          'This will permanently delete the order for ${_order.outfitName}.',
+          style: const TextStyle(
+            fontFamily: 'DMSans',
+            fontSize: 13,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel',
+                style: TextStyle(
+                    fontFamily: 'DMSans', color: Colors.grey)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete',
+                style: TextStyle(
+                    fontFamily: 'DMSans',
+                    color: Color(0xFFD4537E))),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true && mounted) {
+      await SupabaseService.instance.deleteOrder(_order.id);
+      if (mounted) Navigator.pop(context);
+    }
+  }
+
+  Future<void> _addExpenseItem() async {
+    final descController = TextEditingController();
+    final amountController = TextEditingController();
+
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewInsets.bottom,
+        ),
+        child: Container(
+          decoration: const BoxDecoration(
+            color: Color(0xFFFDF8F2),
+            borderRadius: BorderRadius.only(
+              topLeft: Radius.circular(28),
+              topRight: Radius.circular(28),
+            ),
+          ),
+          padding: const EdgeInsets.fromLTRB(24, 20, 24, 40),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36, height: 3,
+                  decoration: BoxDecoration(
+                    color: _pinkSoft,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              const Text(
+                'Add Expense',
+                style: TextStyle(
+                  fontFamily: 'PlayfairDisplay',
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  fontStyle: FontStyle.italic,
+                  color: Color(0xFF1A1015),
+                ),
+              ),
+              const SizedBox(height: 20),
+              TextField(
+                controller: descController,
+                decoration: InputDecoration(
+                  hintText: 'e.g. French Lace — 4.5 yards',
+                  hintStyle: const TextStyle(
+                    fontFamily: 'DMSans',
+                    color: Color(0xFFB090A0),
+                  ),
+                  filled: true,
+                  fillColor: _pinkBlush,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide.none,
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide:
+                    const BorderSide(color: _pinkSoft),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide:
+                    const BorderSide(color: _pink, width: 1.5),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: amountController,
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly
+                ],
+                decoration: InputDecoration(
+                  hintText: 'Amount (₦)',
+                  hintStyle: const TextStyle(
+                    fontFamily: 'DMSans',
+                    color: Color(0xFFB090A0),
+                  ),
+                  prefixText: '₦ ',
+                  prefixStyle: const TextStyle(
+                    fontFamily: 'DMSans',
+                    color: _pink,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  filled: true,
+                  fillColor: _pinkBlush,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide.none,
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide:
+                    const BorderSide(color: _pinkSoft),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide:
+                    const BorderSide(color: _pink, width: 1.5),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: ElevatedButton(
+                  onPressed: () async {
+                    if (descController.text.trim().isEmpty ||
+                        amountController.text.trim().isEmpty) {
+                      return;
+                    }
+                    final newItem = {
+                      'description': descController.text.trim(),
+                      'amount': double.tryParse(
+                          amountController.text.trim()) ??
+                          0,
+                    };
+                    final updatedItems = [
+                      ..._order.expenseItems,
+                      newItem
+                    ];
+                    await SupabaseService.instance.updateOrder(
+                      orderId: _order.id,
+                      expenseItems: updatedItems
+                          .cast<Map<String, dynamic>>(),
+                    );
+                    setState(() {
+                      _order = _order.copyWith(
+                          expenseItems: updatedItems
+                              .cast<Map<String, dynamic>>());
+                    });
+                    if (mounted) Navigator.pop(context);
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _pink,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(100),
+                    ),
+                  ),
+                  child: const Text(
+                    'Add Expense',
+                    style: TextStyle(
+                      fontFamily: 'DMSans',
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _addMarketItem() async {
+    final itemController = TextEditingController();
+    final qtyController = TextEditingController();
+
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewInsets.bottom,
+        ),
+        child: Container(
+          decoration: const BoxDecoration(
+            color: Color(0xFFFDF8F2),
+            borderRadius: BorderRadius.only(
+              topLeft: Radius.circular(28),
+              topRight: Radius.circular(28),
+            ),
+          ),
+          padding: const EdgeInsets.fromLTRB(24, 20, 24, 40),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36, height: 3,
+                  decoration: BoxDecoration(
+                    color: _pinkSoft,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              const Text(
+                'Add Market Item',
+                style: TextStyle(
+                  fontFamily: 'PlayfairDisplay',
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  fontStyle: FontStyle.italic,
+                  color: Color(0xFF1A1015),
+                ),
+              ),
+              const SizedBox(height: 20),
+              TextField(
+                controller: itemController,
+                decoration: InputDecoration(
+                  hintText: 'e.g. French Lace',
+                  hintStyle: const TextStyle(
+                    fontFamily: 'DMSans',
+                    color: Color(0xFFB090A0),
+                  ),
+                  filled: true,
+                  fillColor: _pinkBlush,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide.none,
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide:
+                    const BorderSide(color: _pinkSoft),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide:
+                    const BorderSide(color: _pink, width: 1.5),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: qtyController,
+                decoration: InputDecoration(
+                  hintText: 'Quantity (e.g. 4.5 yards)',
+                  hintStyle: const TextStyle(
+                    fontFamily: 'DMSans',
+                    color: Color(0xFFB090A0),
+                  ),
+                  filled: true,
+                  fillColor: _pinkBlush,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide.none,
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide:
+                    const BorderSide(color: _pinkSoft),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide:
+                    const BorderSide(color: _pink, width: 1.5),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: ElevatedButton(
+                  onPressed: () async {
+                    if (itemController.text.trim().isEmpty) return;
+                    final newItem = {
+                      'item': itemController.text.trim(),
+                      'quantity': qtyController.text.trim(),
+                      'bought': false,
+                    };
+                    final updatedList = [
+                      ..._order.marketChecklist,
+                      newItem
+                    ];
+                    await SupabaseService.instance.updateOrder(
+                      orderId: _order.id,
+                      marketChecklist: updatedList
+                          .cast<Map<String, dynamic>>(),
+                    );
+                    setState(() {
+                      _order = _order.copyWith(
+                          marketChecklist: updatedList
+                              .cast<Map<String, dynamic>>());
+                    });
+                    if (mounted) Navigator.pop(context);
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _pink,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(100),
+                    ),
+                  ),
+                  child: const Text(
+                    'Add Item',
+                    style: TextStyle(
+                      fontFamily: 'DMSans',
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Color _statusColor(String status) {
+    switch (status) {
+      case 'pending': return const Color(0xFFED93B1);
+      case 'in_progress': return const Color(0xFFEFD27B);
+      case 'done': return const Color(0xFF7BC47F);
+      default: return const Color(0xFFED93B1);
+    }
+  }
+
+  String _statusLabel(String status) {
+    switch (status) {
+      case 'pending': return 'Pending';
+      case 'in_progress': return 'In Progress';
+      case 'done': return 'Done';
+      default: return status;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final daysLeft = _order.dueDate != null
+        ? _order.dueDate!.difference(DateTime.now()).inDays
+        : null;
+
+    return Scaffold(
+      backgroundColor: _cream,
+      body: Column(
+        children: [
+          // Dark header
+          Container(
+            color: _black,
+            padding: const EdgeInsets.only(
+                top: 52, left: 20, right: 20, bottom: 16),
+            child: Column(
+              children: [
+                // Top row
+                Row(
+                  children: [
+                    GestureDetector(
+                      onTap: () => Navigator.pop(context),
+                      child: Container(
+                        width: 36, height: 36,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF2C1F28),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                              color: const Color(0xFF4A2E40)),
+                        ),
+                        child: const Icon(
+                          Icons.arrow_back_ios_new_rounded,
+                          color: Color(0xFFED93B1),
+                          size: 14,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    // Status pills
+                    Expanded(
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            'pending',
+                            'in_progress',
+                            'done'
+                          ].map((s) {
+                            final isActive = _order.status == s;
+                            return Padding(
+                              padding:
+                              const EdgeInsets.only(right: 6),
+                              child: GestureDetector(
+                                onTap: () => _updateStatus(s),
+                                child: AnimatedContainer(
+                                  duration: const Duration(
+                                      milliseconds: 200),
+                                  padding:
+                                  const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: isActive
+                                        ? _statusColor(s)
+                                        : Colors.transparent,
+                                    borderRadius:
+                                    BorderRadius.circular(20),
+                                    border: Border.all(
+                                      color: isActive
+                                          ? _statusColor(s)
+                                          : const Color(0xFF4A2E40),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    _statusLabel(s),
+                                    style: TextStyle(
+                                      fontFamily: 'DMSans',
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w500,
+                                      color: isActive
+                                          ? Colors.white
+                                          : const Color(0xFF9A7F8A),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ),
+                    ),
+                    GestureDetector(
+                      onTap: _deleteOrder,
+                      child: Container(
+                        width: 36, height: 36,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF2C1F28),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                              color: const Color(0xFF4A2E40)),
+                        ),
+                        child: const Icon(
+                          Icons.delete_outline_rounded,
+                          color: Color(0xFFED93B1),
+                          size: 16,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 16),
+
+                // Order info
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment:
+                        CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _order.outfitName,
+                            style: const TextStyle(
+                              fontFamily: 'PlayfairDisplay',
+                              fontSize: 22,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
+                          Text(
+                            _order.clientName,
+                            style: const TextStyle(
+                              fontFamily: 'DMSans',
+                              fontSize: 13,
+                              color: Color(0xFF9A7F8A),
+                            ),
+                          ),
+                          if (_order.dueDate != null)
+                            Text(
+                              daysLeft != null && daysLeft >= 0
+                                  ? '$daysLeft days left'
+                                  : 'Overdue',
+                              style: TextStyle(
+                                fontFamily: 'DMSans',
+                                fontSize: 11,
+                                color: daysLeft != null &&
+                                    daysLeft <= 3
+                                    ? Colors.red.shade300
+                                    : const Color(0xFF9A7F8A),
+                                fontStyle: FontStyle.italic,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (_order.price != null)
+                      Column(
+                        crossAxisAlignment:
+                        CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            '₦${_order.price!.toStringAsFixed(0)}',
+                            style: const TextStyle(
+                              fontFamily: 'PlayfairDisplay',
+                              fontSize: 22,
+                              color: Color(0xFFF4C0D1),
+                            ),
+                          ),
+                          if (_order.depositPaid > 0)
+                            Text(
+                              'Balance: ₦${_order.balance.toStringAsFixed(0)}',
+                              style: const TextStyle(
+                                fontFamily: 'DMSans',
+                                fontSize: 11,
+                                color: Color(0xFF9A7F8A),
+                              ),
+                            ),
+                        ],
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+
+          // Body
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // AI Cost Estimator
+                  Row(
+                    children: [
+                      const Text('✦',
+                          style: TextStyle(
+                              color: Color(0xFFD4537E),
+                              fontSize: 14)),
+                      const SizedBox(width: 6),
+                      const Text(
+                        'AI Cost Estimator',
+                        style: TextStyle(
+                          fontFamily: 'PlayfairDisplay',
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF1A1015),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  GestureDetector(
+                    onTap: () {
+                      // TODO: implement photo upload + Gemini
+                    },
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(24),
+                      decoration: BoxDecoration(
+                        color: _pinkBlush,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: _pinkSoft),
+                      ),
+                      child: Column(
+                        children: [
+                          Icon(
+                            Icons.add_photo_alternate_outlined,
+                            color: _pink,
+                            size: 36,
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'Tap to upload dress photo',
+                            style: TextStyle(
+                              fontFamily: 'DMSans',
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFFD4537E),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          const Text(
+                            'AI will analyse and estimate costs based on client measurements',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontFamily: 'DMSans',
+                              fontSize: 12,
+                              color: Color(0xFF9A7F8A),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 24),
+
+                  // Expense Breakdown
+                  Row(
+                    mainAxisAlignment:
+                    MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.receipt_outlined,
+                            color: Color(0xFF1A1015),
+                            size: 16,
+                          ),
+                          const SizedBox(width: 6),
+                          const Text(
+                            'Expense Breakdown',
+                            style: TextStyle(
+                              fontFamily: 'PlayfairDisplay',
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF1A1015),
+                            ),
+                          ),
+                        ],
+                      ),
+                      GestureDetector(
+                        onTap: _addExpenseItem,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: _pinkBlush,
+                            borderRadius:
+                            BorderRadius.circular(20),
+                            border:
+                            Border.all(color: _pinkSoft),
+                          ),
+                          child: const Text(
+                            '+ Add',
+                            style: TextStyle(
+                              fontFamily: 'DMSans',
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFFD4537E),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+
+                  if (_order.expenseItems.isEmpty)
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: _pinkSoft),
+                      ),
+                      child: const Text(
+                        'No expenses yet — tap + Add or use AI estimator',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: 'DMSans',
+                          fontSize: 12,
+                          color: Color(0xFFB090A0),
+                          fontStyle: FontStyle.italic,
+                        ),
+                      ),
+                    )
+                  else
+                    Container(
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: _pinkSoft),
+                      ),
+                      child: Column(
+                        children: [
+                          // Table header
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 10),
+                            decoration: BoxDecoration(
+                              color:
+                              _pink.withOpacity(0.06),
+                              borderRadius:
+                              const BorderRadius.only(
+                                topLeft: Radius.circular(14),
+                                topRight: Radius.circular(14),
+                              ),
+                            ),
+                            child: Row(
+                              children: const [
+                                SizedBox(
+                                  width: 24,
+                                  child: Text('#',
+                                      style: TextStyle(
+                                        fontFamily: 'DMSans',
+                                        fontSize: 11,
+                                        fontWeight:
+                                        FontWeight.w600,
+                                        color:
+                                        Color(0xFF9A7F8A),
+                                      )),
+                                ),
+                                SizedBox(width: 8),
+                                Expanded(
+                                  child: Text('Description',
+                                      style: TextStyle(
+                                        fontFamily: 'DMSans',
+                                        fontSize: 11,
+                                        fontWeight:
+                                        FontWeight.w600,
+                                        color:
+                                        Color(0xFF9A7F8A),
+                                      )),
+                                ),
+                                Text('Amount (₦)',
+                                    style: TextStyle(
+                                      fontFamily: 'DMSans',
+                                      fontSize: 11,
+                                      fontWeight:
+                                      FontWeight.w600,
+                                      color:
+                                      Color(0xFF9A7F8A),
+                                    )),
+                              ],
+                            ),
+                          ),
+                          // Table rows
+                          ..._order.expenseItems
+                              .asMap()
+                              .entries
+                              .map((entry) {
+                            final index = entry.key;
+                            final item = entry.value;
+                            return Container(
+                              padding:
+                              const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 12),
+                              decoration: BoxDecoration(
+                                border: Border(
+                                  top: BorderSide(
+                                      color: _pinkSoft),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  SizedBox(
+                                    width: 24,
+                                    child: Text(
+                                      '${index + 1}',
+                                      style: const TextStyle(
+                                        fontFamily: 'DMSans',
+                                        fontSize: 12,
+                                        color:
+                                        Color(0xFFD4537E),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      item['description'] ??
+                                          '',
+                                      style: const TextStyle(
+                                        fontFamily: 'DMSans',
+                                        fontSize: 13,
+                                        color:
+                                        Color(0xFF1A1015),
+                                      ),
+                                    ),
+                                  ),
+                                  Text(
+                                    '₦${(double.tryParse(item['amount'].toString()) ?? 0).toStringAsFixed(0)}',
+                                    style: const TextStyle(
+                                      fontFamily:
+                                      'PlayfairDisplay',
+                                      fontSize: 13,
+                                      color:
+                                      Color(0xFFD4537E),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  GestureDetector(
+                                    onTap: () async {
+                                      final updated = [
+                                        ..._order.expenseItems
+                                      ]..removeAt(index);
+                                      await SupabaseService
+                                          .instance
+                                          .updateOrder(
+                                        orderId: _order.id,
+                                        expenseItems: updated,
+                                      );
+                                      setState(() {
+                                        _order =
+                                            _order.copyWith(
+                                                expenseItems:
+                                                updated);
+                                      });
+                                    },
+                                    child: const Icon(
+                                      Icons.close_rounded,
+                                      size: 16,
+                                      color:
+                                      Color(0xFFB090A0),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }),
+                          // Total
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 12),
+                            decoration: BoxDecoration(
+                              color: _black,
+                              borderRadius:
+                              const BorderRadius.only(
+                                bottomLeft:
+                                Radius.circular(14),
+                                bottomRight:
+                                Radius.circular(14),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisAlignment:
+                              MainAxisAlignment
+                                  .spaceBetween,
+                              children: [
+                                const Text(
+                                  'Estimated Total',
+                                  style: TextStyle(
+                                    fontFamily: 'DMSans',
+                                    fontSize: 13,
+                                    fontWeight:
+                                    FontWeight.w600,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                                Text(
+                                  '₦${_order.totalExpenses.toStringAsFixed(0)}',
+                                  style: const TextStyle(
+                                    fontFamily:
+                                    'PlayfairDisplay',
+                                    fontSize: 18,
+                                    color:
+                                    Color(0xFFF4C0D1),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                  // Profit summary
+                  if (_order.price != null &&
+                      _order.expenseItems.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: _pinkBlush,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: _pinkSoft),
+                      ),
+                      child: Row(
+                        mainAxisAlignment:
+                        MainAxisAlignment.spaceBetween,
+                        children: [
+                          Column(
+                            crossAxisAlignment:
+                            CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Your Profit',
+                                style: TextStyle(
+                                  fontFamily: 'DMSans',
+                                  fontSize: 12,
+                                  color: Color(0xFF9A7F8A),
+                                ),
+                              ),
+                              Text(
+                                '₦${_order.profit.toStringAsFixed(0)}',
+                                style: const TextStyle(
+                                  fontFamily: 'PlayfairDisplay',
+                                  fontSize: 20,
+                                  color: Color(0xFFD4537E),
+                                ),
+                              ),
+                            ],
+                          ),
+                          Column(
+                            crossAxisAlignment:
+                            CrossAxisAlignment.end,
+                            children: [
+                              const Text(
+                                'Margin',
+                                style: TextStyle(
+                                  fontFamily: 'DMSans',
+                                  fontSize: 12,
+                                  color: Color(0xFF9A7F8A),
+                                ),
+                              ),
+                              Text(
+                                _order.price! > 0
+                                    ? '${(_order.profit / _order.price! * 100).toStringAsFixed(1)}%'
+                                    : '0%',
+                                style: const TextStyle(
+                                  fontFamily: 'PlayfairDisplay',
+                                  fontSize: 20,
+                                  color: Color(0xFFD4537E),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+
+                  const SizedBox(height: 24),
+
+                  // Market Checklist
+                  Row(
+                    mainAxisAlignment:
+                    MainAxisAlignment.spaceBetween,
+                    children: [
+                      Row(
+                        children: [
+                          const Text('🛍️',
+                              style:
+                              TextStyle(fontSize: 16)),
+                          const SizedBox(width: 6),
+                          const Text(
+                            'Market List',
+                            style: TextStyle(
+                              fontFamily: 'PlayfairDisplay',
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF1A1015),
+                            ),
+                          ),
+                        ],
+                      ),
+                      GestureDetector(
+                        onTap: _addMarketItem,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: _pinkBlush,
+                            borderRadius:
+                            BorderRadius.circular(20),
+                            border:
+                            Border.all(color: _pinkSoft),
+                          ),
+                          child: const Text(
+                            '+ Add',
+                            style: TextStyle(
+                              fontFamily: 'DMSans',
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFFD4537E),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  if (_order.marketChecklist.isNotEmpty)
+                    Text(
+                      'Tap items to mark as bought ✓',
+                      style: const TextStyle(
+                        fontFamily: 'DMSans',
+                        fontSize: 11,
+                        color: Color(0xFF9A7F8A),
+                        fontStyle: FontStyle.italic,
+                      ),
+                    ),
+                  const SizedBox(height: 12),
+
+                  if (_order.marketChecklist.isEmpty)
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: _pinkSoft),
+                      ),
+                      child: const Text(
+                        'No market items yet — tap + Add or use AI estimator',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: 'DMSans',
+                          fontSize: 12,
+                          color: Color(0xFFB090A0),
+                          fontStyle: FontStyle.italic,
+                        ),
+                      ),
+                    )
+                  else
+                    Container(
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: _pinkSoft),
+                      ),
+                      child: Column(
+                        children: [
+                          // Progress header
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: _pink,
+                              borderRadius:
+                              const BorderRadius.only(
+                                topLeft: Radius.circular(14),
+                                topRight: Radius.circular(14),
+                              ),
+                            ),
+                            child: Text(
+                              'Shopping list — ${_order.marketItemsBought}/${_order.marketChecklist.length} bought',
+                              style: const TextStyle(
+                                fontFamily: 'DMSans',
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                          // Items
+                          ..._order.marketChecklist
+                              .asMap()
+                              .entries
+                              .map((entry) {
+                            final index = entry.key;
+                            final item = entry.value;
+                            final bought =
+                                item['bought'] == true;
+                            return GestureDetector(
+                              onTap: () async {
+                                final updated = [
+                                  ..._order.marketChecklist
+                                ];
+                                updated[index] = {
+                                  ...item,
+                                  'bought': !bought,
+                                };
+                                await SupabaseService.instance
+                                    .updateOrder(
+                                  orderId: _order.id,
+                                  marketChecklist: updated,
+                                );
+                                setState(() {
+                                  _order = _order.copyWith(
+                                      marketChecklist:
+                                      updated);
+                                });
+                              },
+                              child: Container(
+                                padding:
+                                const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 12),
+                                decoration: BoxDecoration(
+                                  border: Border(
+                                    top: BorderSide(
+                                        color: _pinkSoft),
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 22,
+                                      height: 22,
+                                      decoration:
+                                      BoxDecoration(
+                                        color: bought
+                                            ? _pink
+                                            : Colors.transparent,
+                                        borderRadius:
+                                        BorderRadius
+                                            .circular(6),
+                                        border: Border.all(
+                                          color: bought
+                                              ? _pink
+                                              : _pinkSoft,
+                                          width: 1.5,
+                                        ),
+                                      ),
+                                      child: bought
+                                          ? const Icon(
+                                        Icons
+                                            .check_rounded,
+                                        color:
+                                        Colors.white,
+                                        size: 14,
+                                      )
+                                          : null,
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Text(
+                                        item['item'] ?? '',
+                                        style: TextStyle(
+                                          fontFamily: 'DMSans',
+                                          fontSize: 13,
+                                          color: bought
+                                              ? const Color(
+                                              0xFFB090A0)
+                                              : const Color(
+                                              0xFF1A1015),
+                                          decoration: bought
+                                              ? TextDecoration
+                                              .lineThrough
+                                              : null,
+                                        ),
+                                      ),
+                                    ),
+                                    if (item['quantity'] !=
+                                        null &&
+                                        item['quantity']
+                                            .toString()
+                                            .isNotEmpty)
+                                      Text(
+                                        item['quantity'],
+                                        style: const TextStyle(
+                                          fontFamily: 'DMSans',
+                                          fontSize: 12,
+                                          color:
+                                          Color(0xFF9A7F8A),
+                                        ),
+                                      ),
+                                    const SizedBox(width: 8),
+                                    GestureDetector(
+                                      onTap: () async {
+                                        final updated = [
+                                          ..._order
+                                              .marketChecklist
+                                        ]..removeAt(index);
+                                        await SupabaseService
+                                            .instance
+                                            .updateOrder(
+                                          orderId: _order.id,
+                                          marketChecklist:
+                                          updated,
+                                        );
+                                        setState(() {
+                                          _order =
+                                              _order.copyWith(
+                                                  marketChecklist:
+                                                  updated);
+                                        });
+                                      },
+                                      child: const Icon(
+                                        Icons.close_rounded,
+                                        size: 16,
+                                        color:
+                                        Color(0xFFB090A0),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          }),
+                        ],
+                      ),
+                    ),
+
+                  const SizedBox(height: 24),
+
+                  // Client comms
+                  const Text(
+                    'Client Communication',
+                    style: TextStyle(
+                      fontFamily: 'PlayfairDisplay',
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF1A1015),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _CommTemplate(
+                    title: 'Order Started',
+                    message:
+                    'Hi ${_order.clientName}! 🎀 We have started working on your ${_order.outfitName}. We will keep you updated. Thank you!',
+                  ),
+                  const SizedBox(height: 8),
+                  _CommTemplate(
+                    title: 'Ready for Pickup',
+                    message:
+                    'Hi ${_order.clientName}! 🎀 Your ${_order.outfitName} is ready for pickup.${_order.balance > 0 ? ' Please bring your balance of ₦${_order.balance.toStringAsFixed(0)}.' : ''} Thank you!',
+                  ),
+                  const SizedBox(height: 8),
+                  _CommTemplate(
+                    title: 'Balance Reminder',
+                    message:
+                    'Hi ${_order.clientName}, just a friendly reminder that your balance of ₦${_order.balance.toStringAsFixed(0)} for your ${_order.outfitName} is outstanding. Please let us know when you can make payment. Thank you 🙏',
+                  ),
+
+                  const SizedBox(height: 20),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CommTemplate extends StatelessWidget {
+  final String title;
+  final String message;
+
+  static const _pink = Color(0xFFD4537E);
+  static const _pinkBlush = Color(0xFFFBEAF0);
+  static const _pinkSoft = Color(0xFFF4C0D1);
+
+  const _CommTemplate({
+    required this.title,
+    required this.message,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: _pinkSoft),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  fontFamily: 'DMSans',
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: _pink,
+                ),
+              ),
+              GestureDetector(
+                onTap: () {
+                  // TODO: Share via WhatsApp
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF25D366)
+                        .withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: const Color(0xFF25D366)
+                          .withOpacity(0.3),
+                    ),
+                  ),
+                  child: const Text(
+                    'Send via WhatsApp',
+                    style: TextStyle(
+                      fontFamily: 'DMSans',
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF25D366),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            message,
+            style: const TextStyle(
+              fontFamily: 'DMSans',
+              fontSize: 12,
+              color: Color(0xFF5A3040),
+              height: 1.5,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
