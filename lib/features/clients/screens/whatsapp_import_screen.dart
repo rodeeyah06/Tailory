@@ -30,7 +30,7 @@ class _WhatsAppImportScreenState
   static const _cream = Color(0xFFFDF8F2);
   static const _pinkBlush = Color(0xFFFBEAF0);
   static const _pinkSoft = Color(0xFFF4C0D1);
-  static const _geminiKey = 'AIzaSyA1eYkzMrOJsQwL-FE0hs8qTdlBQA3hlfU';
+
 
   @override
   void dispose() {
@@ -71,89 +71,32 @@ class _WhatsAppImportScreenState
     });
 
     try {
-      final prompt = '''
-You are a Nigerian fashion tailor assistant. Extract client information and measurements from the provided text or image.
-
-Return ONLY a valid JSON object with these exact fields (use null for missing values):
-{
-  "name": "client full name",
-  "phone": "phone number with no spaces",
-  "gender": "female" or "male" or "children",
-  "measurements": {
-    "bust": number or null,
-    "waist": number or null,
-    "hips": number or null,
-    "shoulder": number or null,
-    "neck": number or null,
-    "head": number or null,
-    "upper_bust": number or null,
-    "under_bust": number or null,
-    "sleeve_long": number or null,
-    "sleeve_short": number or null,
-    "fl_dress": number or null,
-    "fl_skirt": number or null,
-    "fl_pants": number or null,
-    "round_thigh": number or null,
-    "wrist": number or null,
-    "arm_hole": number or null,
-    "chest": number or null,
-    "stomach": number or null,
-    "trouser_length": number or null,
-    "trouser_waist": number or null,
-    "top_length": number or null
-  },
-  "notes": "any other relevant notes"
-}
-
-Only include measurements that are explicitly mentioned. All measurements should be in inches. Return ONLY the JSON, no other text.
-''';
-
-      List<Map<String, dynamic>> parts = [];
-
+      final body = <String, dynamic>{};
       if (_imageBytes != null) {
-        final base64Image = base64Encode(_imageBytes!);
-        parts = [
-          {
-            'inline_data': {
-              'mime_type': 'image/jpeg',
-              'data': base64Image,
-            }
-          },
-          {'text': prompt}
-        ];
+        body['imageBase64'] = base64Encode(_imageBytes!);
       } else {
-        parts = [
-          {'text': '${_textController.text.trim()}\n\n$prompt'}
-        ];
+        body['text'] = _textController.text.trim();
       }
+
+      print('DEBUG: Calling Edge Function...');
 
       final response = await http.post(
         Uri.parse(
-            'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=$_geminiKey'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'contents': [
-            {'parts': parts}
-          ],
-          'generationConfig': {
-            'temperature': 0.1,
-            'maxOutputTokens': 1000,
-          }
-        }),
+            'https://mdrrrvdnwbctfyqbfxzp.supabase.co/functions/v1/gemini-parse'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization':
+          'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1kcnJydmRud2JjdGZ5cWJmeHpwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE1NDQyNzcsImV4cCI6MjA5NzEyMDI3N30.6OTb5aUyu0EqG6IWk95mkpLplRPltnJEJ94Yqz0hCXY',
+        },
+        body: jsonEncode(body),
       );
 
+      print('DEBUG status: ${response.statusCode}');
+      print('DEBUG body: ${response.body}');
+
       if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        final text = data['candidates'][0]['content']['parts'][0]['text']
-        as String;
-
-        // Clean response
-        final cleaned = text
-            .replaceAll('```json', '')
-            .replaceAll('```', '')
-            .trim();
-
-        final parsed = jsonDecode(cleaned) as Map<String, dynamic>;
+        final parsed =
+        jsonDecode(response.body) as Map<String, dynamic>;
         setState(() => _parsedData = parsed);
       } else {
         setState(() =>
@@ -196,6 +139,7 @@ Only include measurements that are explicitly mentioned. All measurements should
         'name': _parsedData!['name'] ?? 'Unknown Client',
         'phone': _parsedData!['phone'] ?? '',
         'gender': _parsedData!['gender'] ?? 'female',
+        'detected_size': _parsedData!['size'],
         'notes': _parsedData!['notes'],
         'measurements': measurements,
       })
@@ -604,6 +548,7 @@ Only include measurements that are explicitly mentioned. All measurements should
                                   _parsedData!['phone']),
                               _resultRow('Gender',
                                   _parsedData!['gender']),
+                              _resultRow('Size', _parsedData!['size']),
                               if (_parsedData!['notes'] !=
                                   null)
                                 _resultRow('Notes',

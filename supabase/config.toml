@@ -1,0 +1,22 @@
+
+[functions.gemini-parse]
+enabled = true
+verify_jwt = false
+import_map = "./functions/gemini-parse/deno.json"
+# Uncomment to specify a custom file path to the entrypoint.
+# Supported file extensions are: .ts, .js, .mjs, .jsx, .tsx
+entrypoint = "./functions/gemini-parse/index.ts"
+# Specifies static files to be bundled with the function. Supports glob patterns.
+# For example, if you want to serve static HTML pages in your function:
+# static_files = [ "./functions/gemini-parse/*.html" ]
+
+[functions.cost-estimate]
+enabled = true
+verify_jwt = false
+import_map = "./functions/cost-estimate/deno.json"
+# Uncomment to specify a custom file path to the entrypoint.
+# Supported file extensions are: .ts, .js, .mjs, .jsx, .tsx
+entrypoint = "./functions/cost-estimate/index.ts"
+# Specifies static files to be bundled with the function. Supports glob patterns.
+# For example, if you want to serve static HTML pages in your function:
+# static_files = [ "./functions/cost-estimate/*.html" ]

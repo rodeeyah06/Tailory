@@ -80,6 +80,55 @@ class _AddMeasurementsScreenState
     'sleeve': 'Sleeve',
   };
 
+  String? _calculateSize() {
+    if (widget.client.gender != 'female') return null;
+
+    final bust = double.tryParse(_controllers['bust']?.text ?? '');
+    final waist = double.tryParse(_controllers['waist']?.text ?? '');
+    final hips = double.tryParse(_controllers['hips']?.text ?? '');
+
+    if (bust == null && waist == null && hips == null) return null;
+
+    const sizeChart = [
+      {'size': '6', 'bust': 32.0, 'waist': 24.0, 'hips': 34.0},
+      {'size': '8', 'bust': 34.0, 'waist': 26.0, 'hips': 36.0},
+      {'size': '10', 'bust': 36.0, 'waist': 28.0, 'hips': 38.0},
+      {'size': '12', 'bust': 38.0, 'waist': 30.0, 'hips': 40.0},
+      {'size': '14', 'bust': 40.0, 'waist': 32.0, 'hips': 42.0},
+      {'size': '16', 'bust': 42.0, 'waist': 34.0, 'hips': 44.0},
+      {'size': '18', 'bust': 44.0, 'waist': 36.0, 'hips': 46.0},
+      {'size': '20', 'bust': 46.0, 'waist': 38.0, 'hips': 48.0},
+    ];
+
+    String? closestSize;
+    double smallestDiff = double.infinity;
+
+    for (final row in sizeChart) {
+      double diff = 0;
+      int count = 0;
+      if (bust != null) {
+        diff += (bust - (row['bust'] as double)).abs();
+        count++;
+      }
+      if (waist != null) {
+        diff += (waist - (row['waist'] as double)).abs();
+        count++;
+      }
+      if (hips != null) {
+        diff += (hips - (row['hips'] as double)).abs();
+        count++;
+      }
+      if (count == 0) continue;
+      final avgDiff = diff / count;
+      if (avgDiff < smallestDiff) {
+        smallestDiff = avgDiff;
+        closestSize = row['size'] as String;
+      }
+    }
+
+    return closestSize;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -113,8 +162,11 @@ class _AddMeasurementsScreenState
       }
     }
 
-    final updatedClient =
-    widget.client.copyWith(measurements: measurements);
+    final detectedSize = _calculateSize();
+    final updatedClient = widget.client.copyWith(
+      measurements: measurements,
+      detectedSize: detectedSize,
+    );
 
     // Pop immediately — don't wait for Supabase
     if (mounted) Navigator.pop(context, updatedClient);
@@ -388,6 +440,7 @@ class _AddMeasurementsScreenState
                           height: 38,
                           child: TextFormField(
                             controller: controller,
+                            onChanged: (_) => setState(() {}),
                             keyboardType:
                             const TextInputType
                                 .numberWithOptions(decimal: true),
@@ -448,13 +501,46 @@ class _AddMeasurementsScreenState
             ),
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-          child: SizedBox(
-            width: double.infinity,
-            height: 52,
-            child: ElevatedButton(
-              onPressed: _save,
+    Padding(
+    padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+    child: Column(
+    children: [
+    if (widget.client.gender == 'female' &&
+    _calculateSize() != null)
+    Container(
+    margin: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.symmetric(
+    horizontal: 16, vertical: 10),
+    decoration: BoxDecoration(
+    color: _pink.withOpacity(0.1),
+    borderRadius: BorderRadius.circular(12),
+    border: Border.all(
+    color: _pink.withOpacity(0.3)),
+    ),
+    child: Row(
+    mainAxisAlignment:
+    MainAxisAlignment.center,
+    children: [
+    const Icon(Icons.straighten,
+    color: _pink, size: 16),
+    const SizedBox(width: 8),
+    Text(
+    'Estimated size: UK ${_calculateSize()}',
+    style: const TextStyle(
+    fontFamily: 'DMSans',
+    fontSize: 13,
+    fontWeight: FontWeight.w600,
+    color: _pink,
+    ),
+    ),
+    ],
+    ),
+    ),
+    SizedBox(
+    width: double.infinity,
+    height: 52,
+    child: ElevatedButton(
+    onPressed: _save,
               style: ElevatedButton.styleFrom(
                 backgroundColor: _pink,
                 foregroundColor: Colors.white,
@@ -463,17 +549,19 @@ class _AddMeasurementsScreenState
                   borderRadius: BorderRadius.circular(100),
                 ),
               ),
-              child: const Text(
-                'Save Client',
-                style: TextStyle(
-                  fontFamily: 'DMSans',
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ),
+      child: const Text(
+        'Save Client',
+        style: TextStyle(
+          fontFamily: 'DMSans',
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
         ),
+      ),
+    ),
+    ),
+    ],
+    ),
+    ),
       ],
     );
   }

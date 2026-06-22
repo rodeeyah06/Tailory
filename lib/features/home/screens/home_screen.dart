@@ -245,6 +245,7 @@ class _HomeTabState extends State<_HomeTab> {
   }
 
   List<Map<String, dynamic>> _dueSoonOrders = [];
+  List<Map<String, dynamic>> _recentOrders = [];
 
   Future<void> _loadStats() async {
     try {
@@ -266,13 +267,22 @@ class _HomeTabState extends State<_HomeTab> {
         return due.difference(now).inDays <= 7;
       }).toList();
 
+      final sortedOrders = List<Map<String, dynamic>>.from(orders);
+      sortedOrders.sort((a, b) {
+        final aDate = a['created_at'] ?? '';
+        final bDate = b['created_at'] ?? '';
+        return bDate.compareTo(aDate);
+      });
+
       setState(() {
         _clientCount = clients.length;
         _activeOrderCount = active;
         _dueSoonCount = dueSoon.length;
         _dueSoonOrders = dueSoon;
+        _recentOrders = sortedOrders.take(3).toList();
         _loading = false;
       });
+
     } catch (e) {
       setState(() => _loading = false);
     }
@@ -775,31 +785,146 @@ class _HomeTabState extends State<_HomeTab> {
                       ],
                     ),
                     const SizedBox(height: 14),
-                    Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(20),
-                        child: Column(
-                          children: [
-                            Icon(
-                              Icons.receipt_long_outlined,
-                              size: 36,
-                              color:
-                              _pink.withOpacity(0.3),
-                            ),
-                            const SizedBox(height: 8),
-                            const Text(
-                              'No orders yet',
-                              style: TextStyle(
-                                fontFamily:
-                                'PlayfairDisplay',
-                                fontSize: 14,
-                                color: Color(0xFFB090A0),
+                    if (_loading)
+                      const Center(
+                        child: CircularProgressIndicator(
+                          color: _pink,
+                          strokeWidth: 2,
+                        ),
+                      )
+                    else if (_recentOrders.isEmpty)
+                      Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(20),
+                          child: Column(
+                            children: [
+                              Icon(
+                                Icons.receipt_long_outlined,
+                                size: 36,
+                                color: _pink.withOpacity(0.3),
+                              ),
+                              const SizedBox(height: 8),
+                              const Text(
+                                'No orders yet',
+                                style: TextStyle(
+                                  fontFamily: 'PlayfairDisplay',
+                                  fontSize: 14,
+                                  color: Color(0xFFB090A0),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    else
+                      Column(
+                        children: _recentOrders.map((order) {
+                          final price = order['price'];
+                          final status = order['status'] ?? 'pending';
+
+                          Color statusColor;
+                          switch (status) {
+                            case 'pending':
+                              statusColor = const Color(0xFFED93B1);
+                              break;
+                            case 'in_progress':
+                              statusColor = const Color(0xFFEFD27B);
+                              break;
+                            case 'done':
+                              statusColor = const Color(0xFF7BC47F);
+                              break;
+                            default:
+                              statusColor = const Color(0xFFED93B1);
+                          }
+
+                          return GestureDetector(
+                            onTap: () {
+                              final homeState = context
+                                  .findAncestorStateOfType<
+                              _HomeScreenState>();
+                              homeState?.setState(
+                                      () => homeState._currentIndex = 2);
+                            },
+                            child: Container(
+                              margin:
+                              const EdgeInsets.only(bottom: 10),
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius:
+                                BorderRadius.circular(14),
+                                border: Border.all(
+                                    color: _pinkSoft),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          order['outfit_name'] ?? '',
+                                          style: const TextStyle(
+                                            fontFamily:
+                                            'PlayfairDisplay',
+                                            fontSize: 14,
+                                            fontWeight:
+                                            FontWeight.w700,
+                                            color: _black,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          order['client_name'] ?? '',
+                                          style: const TextStyle(
+                                            fontFamily: 'DMSans',
+                                            fontSize: 11,
+                                            color: Color(0xFF9A7F8A),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets
+                                        .symmetric(
+                                        horizontal: 8, vertical: 3),
+                                    decoration: BoxDecoration(
+                                      color: statusColor
+                                          .withOpacity(0.15),
+                                      borderRadius:
+                                      BorderRadius.circular(20),
+                                    ),
+                                    child: Text(
+                                      status == 'in_progress'
+                                          ? 'In Progress'
+                                          : status[0].toUpperCase() +
+                                          status.substring(1),
+                                      style: TextStyle(
+                                        fontFamily: 'DMSans',
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.w600,
+                                        color: statusColor,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  if (price != null)
+                                    Text(
+                                      '₦${double.tryParse(price.toString())?.toStringAsFixed(0) ?? price}',
+                                      style: const TextStyle(
+                                        fontFamily: 'PlayfairDisplay',
+                                        fontSize: 14,
+                                        color: _pink,
+                                      ),
+                                    ),
+                                ],
                               ),
                             ),
-                          ],
-                        ),
+                          );
+                        }).toList(),
                       ),
-                    ),
                   ],
                 ),
               ),

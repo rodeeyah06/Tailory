@@ -2,6 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/order_model.dart';
 import '../../../shared/services/supabase_service.dart';
+import 'dart:convert';
+import 'dart:typed_data';
+import 'package:image_picker/image_picker.dart';
+import 'package:http/http.dart' as http;
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class OrderDetailScreen extends StatefulWidget {
   final OrderModel order;
@@ -17,6 +22,11 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   late OrderModel _order;
   bool _isAnalysing = false;
 
+  Uint8List? _dressImage;
+  Map<String, dynamic>? _clientData;
+  String? _aiDescription;
+
+
   static const _pink = Color(0xFFD4537E);
   static const _black = Color(0xFF1A1015);
   static const _cream = Color(0xFFFDF8F2);
@@ -27,6 +37,130 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   void initState() {
     super.initState();
     _order = widget.order;
+    _loadClient();
+  }
+
+  Future<void> _loadClient() async {
+    try {
+      final response = await Supabase.instance.client
+          .from('clients')
+          .select()
+          .eq('id', _order.clientId)
+          .maybeSingle();
+      setState(() => _clientData = response);
+    } catch (e) {
+      print('DEBUG: Error loading client: $e');
+    }
+  }
+
+  Future<void> _pickAndAnalyseDress() async {
+    final picker = ImagePicker();
+    final picked = await picker.pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1024,
+      maxHeight: 1024,
+      imageQuality: 85,
+    );
+    if (picked == null) return;
+
+    final bytes = await picked.readAsBytes();
+    setState(() {
+      _dressImage = bytes;
+      _isAnalysing = true;
+    });
+
+    try {
+      final measurements = _clientData?['measurements'];
+      final size = _clientData?['detected_size'];
+      final gender = _clientData?['gender'];
+
+      final response = await http.post(
+        Uri.parse(
+            'https://mdrrrvdnwbctfyqbfxzp.supabase.co/functions/v1/cost-estimate'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization':
+          'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1kcnJydmRud2JjdGZ5cWJmeHpwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE1NDQyNzcsImV4cCI6MjA5NzEyMDI3N30.6OTb5aUyu0EqG6IWk95mkpLplRPltnJEJ94Yqz0hCXY',
+        },
+        body: jsonEncode({
+          'imageBase64': base64Encode(bytes),
+          'clientSize': size,
+          'measurements': measurements,
+          'gender': gender,
+        }),
+      );
+
+      print('DEBUG cost-estimate status: ${response.statusCode}');
+      print('DEBUG cost-estimate body: ${response.body}');
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body) as Map<String, dynamic>;
+
+        final expenseItems = (data['expense_items'] as List)
+            .map((e) => {
+          'description': e['description'],
+          'amount': (e['amount'] as num).toDouble(),
+        })
+            .toList()
+            .cast<Map<String, dynamic>>();
+
+        final marketChecklist = (data['market_checklist'] as List)
+            .map((e) => {
+          'item': e['item'],
+          'quantity': e['quantity'],
+          'bought': false,
+        })
+            .toList()
+            .cast<Map<String, dynamic>>();
+
+        await SupabaseService.instance.updateOrder(
+          orderId: _order.id,
+          expenseItems: expenseItems,
+          marketChecklist: marketChecklist,
+          notes: data['fabric_type'] != null
+              ? 'Fabric: ${data['fabric_type']}'
+              : null,
+        );
+
+        setState(() {
+          _order = _order.copyWith(
+            expenseItems: expenseItems,
+            marketChecklist: marketChecklist,
+          );
+          _aiDescription = data['description'];
+        });
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('AI estimate added! Review and edit as needed.'),
+              backgroundColor: Color(0xFFD4537E),
+            ),
+          );
+        }
+      } else {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('AI analysis failed. Try again.'),
+              backgroundColor: Color(0xFFE85454),
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      print('DEBUG cost-estimate error: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error: $e'),
+            backgroundColor: const Color(0xFFE85454),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isAnalysing = false);
+    }
   }
 
   Future<void> _updateStatus(String status) async {
@@ -631,9 +765,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                   ),
                   const SizedBox(height: 12),
                   GestureDetector(
-                    onTap: () {
-                      // TODO: implement photo upload + Gemini
-                    },
+                    onTap: _isAnalysing ? null : _pickAndAnalyseDress,
                     child: Container(
                       width: double.infinity,
                       padding: const EdgeInsets.all(24),
@@ -642,10 +774,69 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                         borderRadius: BorderRadius.circular(14),
                         border: Border.all(color: _pinkSoft),
                       ),
-                      child: Column(
+                      child: _isAnalysing
+                          ? Column(
+                        children: [
+                          const SizedBox(
+                            width: 32,
+                            height: 32,
+                            child: CircularProgressIndicator(
+                              color: _pink,
+                              strokeWidth: 2.5,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          const Text(
+                            'Analysing dress photo...',
+                            style: TextStyle(
+                              fontFamily: 'DMSans',
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFFD4537E),
+                            ),
+                          ),
+                        ],
+                      )
+                          : _dressImage != null
+                          ? Column(
+                        children: [
+                          ClipRRect(
+                            borderRadius:
+                            BorderRadius.circular(10),
+                            child: Image.memory(
+                              _dressImage!,
+                              height: 140,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          if (_aiDescription != null)
+                            Text(
+                              _aiDescription!,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontFamily: 'DMSans',
+                                fontSize: 12,
+                                fontStyle: FontStyle.italic,
+                                color: Color(0xFF9A7F8A),
+                              ),
+                            ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'Tap to analyse a different photo',
+                            style: TextStyle(
+                              fontFamily: 'DMSans',
+                              fontSize: 11,
+                              color: Color(0xFFD4537E),
+                            ),
+                          ),
+                        ],
+                      )
+                          : Column(
                         children: [
                           Icon(
-                            Icons.add_photo_alternate_outlined,
+                            Icons
+                                .add_photo_alternate_outlined,
                             color: _pink,
                             size: 36,
                           ),
