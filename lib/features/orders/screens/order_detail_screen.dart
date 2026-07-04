@@ -7,6 +7,10 @@ import 'dart:typed_data';
 import 'package:image_picker/image_picker.dart';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class OrderDetailScreen extends StatefulWidget {
   final OrderModel order;
@@ -100,6 +104,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
             .map((e) => {
           'description': e['description'],
           'amount': (e['amount'] as num).toDouble(),
+          'source': e['source'] ?? 'manual',
         })
             .toList()
             .cast<Map<String, dynamic>>();
@@ -164,6 +169,48 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   }
 
   Future<void> _updateStatus(String status) async {
+    if (status == 'done' && _order.balance > 0) {
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (_) => AlertDialog(
+          backgroundColor: Colors.white,
+          title: const Text(
+            'Balance still owed',
+            style: TextStyle(
+              fontFamily: 'PlayfairDisplay',
+              fontSize: 18,
+              color: Color(0xFF1A1015),
+            ),
+          ),
+          content: Text(
+            'This order still has ₦${_order.balance.toStringAsFixed(0)} outstanding. Mark as done anyway?',
+            style: const TextStyle(
+              fontFamily: 'DMSans',
+              fontSize: 13,
+              color: Color(0xFF1A1015),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel',
+                  style: TextStyle(
+                      fontFamily: 'DMSans', color: Colors.grey)),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Mark as Done',
+                  style: TextStyle(
+                      fontFamily: 'DMSans',
+                      color: Color(0xFFD4537E))),
+            ),
+          ],
+        ),
+      );
+
+      if (confirm != true) return;
+    }
+
     await SupabaseService.instance.updateOrder(
       orderId: _order.id,
       status: status,
@@ -212,6 +259,280 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       await SupabaseService.instance.deleteOrder(_order.id);
       if (mounted) Navigator.pop(context);
     }
+  }
+
+  Future<void> _generateReceipt() async {
+    final businessName =
+        SupabaseService.instance.businessName ?? 'My Business';
+    final balance = _order.balance;
+    final isPaidFull = balance <= 0;
+
+    final profile = await SupabaseService.instance.getUserProfile();
+    final logoUrl = profile?['business_logo_url'] as String?;
+
+    pw.MemoryImage? logoImage;
+    if (logoUrl != null && logoUrl.isNotEmpty) {
+      try {
+        final response = await http.get(Uri.parse(logoUrl));
+        if (response.statusCode == 200) {
+          logoImage = pw.MemoryImage(response.bodyBytes);
+        }
+      } catch (e) {
+        print('DEBUG: Error loading logo for PDF: $e');
+      }
+    }
+
+    final font = await PdfGoogleFonts.notoSansRegular();
+    final fontBold = await PdfGoogleFonts.notoSansBold();
+
+    final doc = pw.Document();
+
+    doc.addPage(
+      pw.Page(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(32),
+        theme: pw.ThemeData.withFont(
+          base: font,
+          bold: fontBold,
+        ),
+        build: (context) {
+          return pw.Container(
+            padding: const pw.EdgeInsets.all(24),
+            decoration: pw.BoxDecoration(
+              border: pw.Border.all(color: PdfColor.fromHex('#F4C0D1')),
+              borderRadius: pw.BorderRadius.circular(8),
+            ),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Text(
+                      businessName,
+                      style: pw.TextStyle(
+                        fontSize: 20,
+                        fontWeight: pw.FontWeight.bold,
+                      ),
+                    ),
+                    pw.Container(
+                      width: 56,
+                      height: 56,
+                      decoration: pw.BoxDecoration(
+                        color: PdfColor.fromHex('#D4537E'),
+                        borderRadius: pw.BorderRadius.circular(10),
+                      ),
+                      alignment: pw.Alignment.center,
+                      child: logoImage != null
+                          ? pw.ClipRRect(
+                        horizontalRadius: 10,
+                        verticalRadius: 10,
+                        child: pw.Image(logoImage,
+                            width: 56, height: 56,
+                            fit: pw.BoxFit.cover),
+                      )
+                          : pw.Text(
+                        businessName.isNotEmpty
+                            ? businessName[0].toUpperCase()
+                            : '?',
+                        style: pw.TextStyle(
+                          color: PdfColors.white,
+                          fontSize: 20,
+                          fontWeight: pw.FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                pw.SizedBox(height: 20),
+                pw.Container(
+                  padding: const pw.EdgeInsets.symmetric(vertical: 10),
+                  decoration: const pw.BoxDecoration(
+                    border: pw.Border(
+                      top: pw.BorderSide(color: PdfColors.pink100),
+                      bottom: pw.BorderSide(color: PdfColors.pink100),
+                    ),
+                  ),
+                  child: pw.Row(
+                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                    children: [
+                      pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.start,
+                        children: [
+                          pw.Text('RECEIPT',
+                              style: const pw.TextStyle(
+                                  fontSize: 9, color: PdfColors.grey600)),
+                          pw.SizedBox(height: 2),
+                          pw.Text(
+                              '#${_order.id.substring(0, _order.id.length >= 8 ? 8 : _order.id.length).toUpperCase()}',
+                              style: pw.TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: pw.FontWeight.bold)),
+                        ],
+                      ),
+                      pw.Column(
+                        crossAxisAlignment: pw.CrossAxisAlignment.end,
+                        children: [
+                          pw.Text('DATE ISSUED',
+                              style: const pw.TextStyle(
+                                  fontSize: 9, color: PdfColors.grey600)),
+                          pw.SizedBox(height: 2),
+                          pw.Text(
+                            '${DateTime.now().day}/${DateTime.now().month}/${DateTime.now().year}',
+                            style: const pw.TextStyle(fontSize: 13),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                pw.SizedBox(height: 20),
+                pw.Text('CLIENT',
+                    style: const pw.TextStyle(
+                        fontSize: 9, color: PdfColors.grey600)),
+                pw.SizedBox(height: 4),
+                pw.Text(_order.clientName,
+                    style: pw.TextStyle(
+                        fontSize: 14, fontWeight: pw.FontWeight.bold)),
+                pw.SizedBox(height: 20),
+                pw.Text('ORDER',
+                    style: const pw.TextStyle(
+                        fontSize: 9, color: PdfColors.grey600)),
+                pw.SizedBox(height: 6),
+                pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Text(_order.outfitName,
+                        style: const pw.TextStyle(fontSize: 13)),
+                    if (_order.fabricType != null)
+                      pw.Text(_order.fabricType!,
+                          style: const pw.TextStyle(
+                              fontSize: 12, color: PdfColors.grey600)),
+                  ],
+                ),
+                if (_order.dueDate != null) ...[
+                  pw.SizedBox(height: 4),
+                  pw.Row(
+                    mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                    children: [
+                       pw.Text('Due date',
+                          style: pw.TextStyle(
+                              fontSize: 11, color: PdfColors.grey600)),
+                      pw.Text(
+                          '${_order.dueDate!.day}/${_order.dueDate!.month}/${_order.dueDate!.year}',
+                          style: const pw.TextStyle(fontSize: 11)),
+                    ],
+                  ),
+                ],
+                pw.SizedBox(height: 20),
+                pw.Container(
+                  padding: const pw.EdgeInsets.all(14),
+                  decoration: pw.BoxDecoration(
+                    color: PdfColor.fromHex('#FBEAF0'),
+                    borderRadius: pw.BorderRadius.circular(8),
+                  ),
+                  child: pw.Column(
+                    children: [
+                      pw.Row(
+                        mainAxisAlignment:
+                        pw.MainAxisAlignment.spaceBetween,
+                        children: [
+                           pw.Text('Price',
+                              style: pw.TextStyle(
+                                  fontSize: 11, color: PdfColors.grey600)),
+                          pw.Text(
+                              '₦${(_order.price ?? 0).toStringAsFixed(0)}',
+                              style: const pw.TextStyle(fontSize: 12)),
+                        ],
+                      ),
+                      pw.SizedBox(height: 6),
+                      pw.Row(
+                        mainAxisAlignment:
+                        pw.MainAxisAlignment.spaceBetween,
+                        children: [
+                          pw.Text(
+                              isPaidFull ? 'Amount paid' : 'Deposit paid',
+                              style: const pw.TextStyle(
+                                  fontSize: 11, color: PdfColors.grey600)),
+                          pw.Text(
+                              '₦${_order.depositPaid.toStringAsFixed(0)}',
+                              style: const pw.TextStyle(fontSize: 12)),
+                        ],
+                      ),
+                      pw.Container(
+                        margin: const pw.EdgeInsets.symmetric(vertical: 8),
+                        height: 1,
+                        color: PdfColors.pink100,
+                      ),
+                      pw.Row(
+                        mainAxisAlignment:
+                        pw.MainAxisAlignment.spaceBetween,
+                        children: [
+                          pw.Text(
+                            isPaidFull ? 'Status' : 'Balance due',
+                            style: pw.TextStyle(
+                                fontSize: 13,
+                                fontWeight: pw.FontWeight.bold),
+                          ),
+                          pw.Text(
+                            isPaidFull
+                                ? 'Paid in full'
+                                : '₦${balance.toStringAsFixed(0)}',
+                            style: pw.TextStyle(
+                              fontSize: 16,
+                              fontWeight: pw.FontWeight.bold,
+                              color: PdfColor.fromHex('#D4537E'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                pw.SizedBox(height: 20),
+                pw.Center(
+                  child: pw.Container(
+                    padding: const pw.EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 6),
+                    decoration: pw.BoxDecoration(
+                      color: PdfColor.fromHex('#FBEAF0'),
+                      borderRadius: pw.BorderRadius.circular(20),
+                    ),
+                    child: pw.Text(
+                      'COMPLETED',
+                      style: pw.TextStyle(
+                        fontSize: 10,
+                        fontWeight: pw.FontWeight.bold,
+                        color: PdfColor.fromHex('#D4537E'),
+                      ),
+                    ),
+                  ),
+                ),
+                pw.SizedBox(height: 24),
+                pw.Center(
+                  child: pw.Text('Thank you for your order',
+                      style: const pw.TextStyle(
+                          fontSize: 11, color: PdfColors.grey700)),
+                ),
+                pw.SizedBox(height: 4),
+                pw.Center(
+                  child: pw.Text('Generated with Tailory',
+                      style: const pw.TextStyle(
+                          fontSize: 9, color: PdfColors.grey400)),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+
+    final bytes = await doc.save();
+    await Printing.sharePdf(
+      bytes: bytes,
+      filename:
+      'receipt_${_order.clientName.replaceAll(' ', '_')}.pdf',
+    );
   }
 
   Future<void> _addExpenseItem() async {
@@ -641,6 +962,26 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                         ),
                       ),
                     ),
+                    if (_order.status == 'done')
+                      GestureDetector(
+                        onTap: _generateReceipt,
+                        child: Container(
+                          width: 36,
+                          height: 36,
+                          margin: const EdgeInsets.only(right: 8),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF2C1F28),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                                color: const Color(0xFF4A2E40)),
+                          ),
+                          child: const Icon(
+                            Icons.receipt_long_rounded,
+                            color: Color(0xFFED93B1),
+                            size: 16,
+                          ),
+                        ),
+                      ),
                     GestureDetector(
                       onTap: _deleteOrder,
                       child: Container(
@@ -1032,15 +1373,75 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                   ),
                                   const SizedBox(width: 8),
                                   Expanded(
-                                    child: Text(
-                                      item['description'] ??
-                                          '',
-                                      style: const TextStyle(
-                                        fontFamily: 'DMSans',
-                                        fontSize: 13,
-                                        color:
-                                        Color(0xFF1A1015),
-                                      ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          item['description'] ?? '',
+                                          style: const TextStyle(
+                                            fontFamily: 'DMSans',
+                                            fontSize: 13,
+                                            color: Color(0xFF1A1015),
+                                          ),
+                                        ),
+                                        if (item['source'] == 'estimated')
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                                top: 3),
+                                            child: Container(
+                                              padding:
+                                              const EdgeInsets.symmetric(
+                                                  horizontal: 6,
+                                                  vertical: 2),
+                                              decoration: BoxDecoration(
+                                                color: const Color(
+                                                    0xFFEFD27B)
+                                                    .withOpacity(0.2),
+                                                borderRadius:
+                                                BorderRadius.circular(6),
+                                              ),
+                                              child: const Text(
+                                                'AI estimate',
+                                                style: TextStyle(
+                                                  fontFamily: 'DMSans',
+                                                  fontSize: 9,
+                                                  fontWeight:
+                                                  FontWeight.w600,
+                                                  color: Color(0xFFB8860B),
+                                                ),
+                                              ),
+                                            ),
+                                          )
+                                        else if (item['source'] == 'reference')
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                                top: 3),
+                                            child: Container(
+                                              padding:
+                                              const EdgeInsets.symmetric(
+                                                  horizontal: 6,
+                                                  vertical: 2),
+                                              decoration: BoxDecoration(
+                                                color: const Color(
+                                                    0xFF7BC47F)
+                                                    .withOpacity(0.15),
+                                                borderRadius:
+                                                BorderRadius.circular(6),
+                                              ),
+                                              child: const Text(
+                                                'Market price',
+                                                style: TextStyle(
+                                                  fontFamily: 'DMSans',
+                                                  fontSize: 9,
+                                                  fontWeight:
+                                                  FontWeight.w600,
+                                                  color: Color(0xFF2E7D32),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                      ],
                                     ),
                                   ),
                                   Text(
@@ -1531,8 +1932,16 @@ class _CommTemplate extends StatelessWidget {
                 ),
               ),
               GestureDetector(
-                onTap: () {
-                  // TODO: Share via WhatsApp
+                onTap: () async {
+                  final encoded = Uri.encodeComponent(message);
+                  final whatsappUrl =
+                      'https://wa.me/?text=$encoded';
+                  if (await canLaunchUrl(Uri.parse(whatsappUrl))) {
+                    await launchUrl(
+                      Uri.parse(whatsappUrl),
+                      mode: LaunchMode.externalApplication,
+                    );
+                  }
                 },
                 child: Container(
                   padding: const EdgeInsets.symmetric(

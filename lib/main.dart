@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/theme/app_theme.dart';
 import 'core/router/app_router.dart';
+import 'shared/services/notification_service.dart';
+
 
 // ─── GLOBAL APP CONFIG ───────────────────────────────────────────────────────
 List<String> appConfiguredGenders = [];
@@ -25,6 +27,8 @@ void main() async {
       autoRefreshToken: true,
     ),
   );
+
+  await NotificationService.init();
 
   await SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,

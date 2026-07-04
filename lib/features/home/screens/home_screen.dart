@@ -5,6 +5,9 @@ import '../../clients/models/client_model.dart';
 import '../../orders/screens/order_screen.dart';
 import '../../../shared/services/supabase_service.dart';
 import '../../clients/screens/whatsapp_import_screen.dart';
+import '../../more/screens/settings_screen.dart';
+import '../../metrics/screens/metrics_screen.dart';
+
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -32,8 +35,8 @@ class _HomeScreenState extends State<HomeScreen> {
       const _HomeTab(),
       _ClientsTab(key: _clientsKey),
       const OrdersScreen(),
-      const _PlaceholderTab(label: 'Metrics'),
-      const _PlaceholderTab(label: 'More'),
+      const MetricsScreen(),
+      const SettingsScreen(),
     ];
 
     return Scaffold(
@@ -45,8 +48,8 @@ class _HomeScreenState extends State<HomeScreen> {
           : _currentIndex == 2
           ? const OrdersScreen()
           : _currentIndex == 3
-          ? const _PlaceholderTab(label: 'Metrics')
-          : const _PlaceholderTab(label: 'More'),
+          ? const MetricsScreen()
+          : const SettingsScreen(),
       floatingActionButton:
       (_currentIndex == 0 || _currentIndex == 1)
           ? Padding(
@@ -343,7 +346,7 @@ class _HomeTabState extends State<_HomeTab> {
                             style: const TextStyle(
                               fontFamily: 'PlayfairDisplay',
                               fontSize: 24,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w400,
                               fontStyle: FontStyle.italic,
                               color: Colors.white,
                             ),
@@ -774,12 +777,20 @@ class _HomeTabState extends State<_HomeTab> {
                             color: _black,
                           ),
                         ),
-                        const Text(
-                          'See all',
-                          style: TextStyle(
-                            fontFamily: 'DMSans',
-                            fontSize: 11,
-                            color: _pink,
+                        GestureDetector(
+                          onTap: () {
+                            final homeState = context
+                                .findAncestorStateOfType<_HomeScreenState>();
+                            homeState?.setState(
+                                    () => homeState._currentIndex = 2);
+                          },
+                          child: const Text(
+                            'See all',
+                            style: TextStyle(
+                              fontFamily: 'DMSans',
+                              fontSize: 11,
+                              color: _pink,
+                            ),
                           ),
                         ),
                       ],

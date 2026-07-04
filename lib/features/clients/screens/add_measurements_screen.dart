@@ -7,9 +7,16 @@ import '../../../main.dart';
 
 class AddMeasurementsScreen extends StatefulWidget {
   final ClientModel client;
+  final String templateId;
+  final String templateName;
+  final List<String> templateFields;
+
   const AddMeasurementsScreen({
     super.key,
     required this.client,
+    required this.templateId,
+    required this.templateName,
+    required this.templateFields,
   });
 
   @override
@@ -136,12 +143,14 @@ class _AddMeasurementsScreenState
   }
 
   void _loadFields() {
-    final gender = widget.client.gender;
-    final keys = appConfiguredFields[gender] ?? [];
-    print('DEBUG measurements: gender=$gender keys=$keys');
+    final keys = widget.templateFields;
+    print('DEBUG measurements: template=${widget.templateName} keys=$keys');
 
     for (final key in keys) {
-      _controllers[key] = TextEditingController();
+      final existingValue = widget.client.measurements?[key];
+      _controllers[key] = TextEditingController(
+        text: existingValue != null ? existingValue.toString() : '',
+      );
     }
 
     setState(() => _configuredKeys = keys);
@@ -166,20 +175,37 @@ class _AddMeasurementsScreenState
     final updatedClient = widget.client.copyWith(
       measurements: measurements,
       detectedSize: detectedSize,
+      templateId: widget.templateId,
+      templateName: widget.templateName,
     );
 
-    // Pop immediately — don't wait for Supabase
-    if (mounted) Navigator.pop(context, updatedClient);
-
-    // Save to Supabase in background
     try {
       final uid = Supabase.instance.client.auth.currentSession
           ?.user.id ??
           Supabase.instance.client.auth.currentUser?.id ??
           SupabaseService.instance.currentUser?.id;
 
-      if (uid != null) {
-        await Supabase.instance.client
+      if (uid == null) {
+        if (mounted) Navigator.pop(context, updatedClient);
+        return;
+      }
+
+      final isEditing = widget.client.id.isNotEmpty;
+
+      if (isEditing) {
+        await Supabase.instance.client.from('clients').update({
+          'name': updatedClient.name,
+          'phone': updatedClient.phone,
+          'notes': updatedClient.notes,
+          'detected_size': updatedClient.detectedSize,
+          'measurements': measurements,
+          'template_id': widget.templateId,
+          'template_name': widget.templateName,
+        }).eq('id', widget.client.id);
+
+        if (mounted) Navigator.pop(context, updatedClient);
+      } else {
+        final result = await Supabase.instance.client
             .from('clients')
             .insert({
           'user_id': uid,
@@ -189,10 +215,19 @@ class _AddMeasurementsScreenState
           'notes': updatedClient.notes,
           'detected_size': updatedClient.detectedSize,
           'measurements': measurements,
-        });
+          'template_id': widget.templateId,
+          'template_name': widget.templateName,
+        })
+            .select()
+            .single();
+
+        final savedClient =
+        ClientModel.fromMap(result, result['id']);
+        if (mounted) Navigator.pop(context, savedClient);
       }
     } catch (e) {
       print('DEBUG _save: error = $e');
+      if (mounted) Navigator.pop(context, updatedClient);
     }
   }
 
@@ -374,7 +409,7 @@ class _AddMeasurementsScreenState
                             color: _pink.withOpacity(0.3)),
                       ),
                       child: Text(
-                        widget.client.gender.toUpperCase(),
+                        widget.templateName.toUpperCase(),
                         style: const TextStyle(
                           fontFamily: 'DMSans',
                           fontSize: 11,

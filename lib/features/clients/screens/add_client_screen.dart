@@ -1,15 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../more/screens/measurement_templates_screen.dart';
 import '../models/client_model.dart';
-import '../../../main.dart';
+import '../../../shared/services/supabase_service.dart';
+import 'template_picker_screen.dart';
 import 'add_measurements_screen.dart';
 
 class AddClientScreen extends StatefulWidget {
   const AddClientScreen({super.key});
 
   @override
-  State<AddClientScreen> createState() =>
-      _AddClientScreenState();
+  State<AddClientScreen> createState() => _AddClientScreenState();
 }
 
 class _AddClientScreenState extends State<AddClientScreen> {
@@ -18,7 +19,7 @@ class _AddClientScreenState extends State<AddClientScreen> {
   final _phoneController = TextEditingController();
   final _notesController = TextEditingController();
 
-  String? _gender;
+  List<String> _configuredGenders = [];
   bool _loadingConfig = true;
 
   static const _pink = Color(0xFFD4537E);
@@ -33,148 +34,157 @@ class _AddClientScreenState extends State<AddClientScreen> {
     _loadConfig();
   }
 
-  void _loadConfig() {
-    print('DEBUG: appConfiguredGenders = $appConfiguredGenders');
-    final mainGenders = appConfiguredGenders
-        .where((g) => g != 'children')
-        .toList();
-
+  Future<void> _loadConfig() async {
+    final genders = await SupabaseService.instance.getConfiguredGenders();
     setState(() {
+      _configuredGenders = genders;
       _loadingConfig = false;
-      if (mainGenders.length == 1) {
-        _gender = mainGenders.first;
-      }
-    });
-  }
-
-  void _showGenderPicker() {
-    final options = <String>[];
-    if (appConfiguredGenders.contains('female'))
-      options.add('female');
-    if (appConfiguredGenders.contains('male'))
-      options.add('male');
-    if (appConfiguredGenders.contains('children'))
-      options.add('children');
-    if (options.isEmpty) {
-      options.addAll(['female', 'male', 'children']);
-    }
-
-    showModalBottomSheet(
-      context: context,
-      isDismissible: false,
-      enableDrag: false,
-      backgroundColor: Colors.transparent,
-      builder: (_) => Container(
-        decoration: const BoxDecoration(
-          color: Color(0xFFFDF8F2),
-          borderRadius: BorderRadius.only(
-            topLeft: Radius.circular(28),
-            topRight: Radius.circular(28),
-          ),
-        ),
-        padding: const EdgeInsets.fromLTRB(24, 20, 24, 40),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 36, height: 3,
-              decoration: BoxDecoration(
-                color: const Color(0xFFF4C0D1),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            const SizedBox(height: 20),
-            const Text(
-              'Who is this client?',
-              style: TextStyle(
-                fontFamily: 'PlayfairDisplay',
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
-                fontStyle: FontStyle.italic,
-                color: Color(0xFF1A1015),
-              ),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'Select the client type',
-              style: TextStyle(
-                fontFamily: 'DMSans',
-                fontSize: 13,
-                color: Color(0xFF9A7F8A),
-              ),
-            ),
-            const SizedBox(height: 28),
-            Row(
-              children: options.asMap().entries.map((entry) {
-                final index = entry.key;
-                final gender = entry.value;
-                return Expanded(
-                  child: Row(
-                    children: [
-                      if (index > 0) const SizedBox(width: 10),
-                      Expanded(
-                        child: _GenderOption(
-                          label: gender == 'female'
-                              ? 'Female'
-                              : gender == 'male'
-                              ? 'Male'
-                              : 'Children',
-                          emoji: gender == 'female'
-                              ? '👗'
-                              : gender == 'male'
-                              ? '👔'
-                              : '🧒',
-                          color: gender == 'female'
-                              ? _pink
-                              : gender == 'male'
-                              ? const Color(0xFF3C4589)
-                              : const Color(0xFF085041),
-                          onTap: () {
-                            setState(() => _gender = gender);
-                            Navigator.pop(context);
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 8),
-          ],
-        ),
-      ),
-    ).then((_) {
-      if (_gender == null && mounted) {
-        Navigator.pop(context);
-      }
     });
   }
 
   Future<void> _continue() async {
     if (!_formKey.currentState!.validate()) return;
 
-    final mainGenders = appConfiguredGenders
-        .where((g) => g != 'children')
-        .toList();
-
-    if (_gender == null && mainGenders.length > 1) {
-      _showGenderPicker();
+    if (_configuredGenders.isEmpty) {
+      await showModalBottomSheet(
+        context: context,
+        backgroundColor: Colors.transparent,
+        isDismissible: true,
+        builder: (_) => Container(
+          decoration: const BoxDecoration(
+            color: Color(0xFFFDF8F2),
+            borderRadius: BorderRadius.only(
+              topLeft: Radius.circular(28),
+              topRight: Radius.circular(28),
+            ),
+          ),
+          padding: const EdgeInsets.fromLTRB(24, 20, 24, 40),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 36,
+                  height: 3,
+                decoration: BoxDecoration(
+                  color: _pinkSoft,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(height: 24),
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  color: _pink.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: const Icon(
+                  Icons.diversity_3_outlined,
+                  color: _pink,
+                  size: 32,
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'One quick thing',
+                style: TextStyle(
+                  fontFamily: 'PlayfairDisplay',
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                  fontStyle: FontStyle.italic,
+                  color: Color(0xFF1A1015),
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Before adding your first client, tell us who you make clothes for — Female, Male, or Children. This helps us show you the right measurement templates.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontFamily: 'DMSans',
+                  fontSize: 13,
+                  color: Color(0xFF9A7F8A),
+                  height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 24),
+              SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: ElevatedButton(
+                  onPressed: () async {
+                    Navigator.pop(context);
+                    await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) =>
+                        const MeasurementTemplatesScreen(),
+                      ),
+                    );
+                    // Reload genders after returning
+                    final genders = await SupabaseService
+                        .instance
+                        .getConfiguredGenders();
+                    setState(() => _configuredGenders = genders);
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _pink,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(100),
+                    ),
+                  ),
+                  child: const Text(
+                    'Set Up Now — takes 10 seconds',
+                    style: TextStyle(
+                      fontFamily: 'DMSans',
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+                GestureDetector(
+                  onTap: () => Navigator.pop(context),
+                  child: const Text(
+                    'Not now',
+                    style: TextStyle(
+                      fontFamily: 'DMSans',
+                      fontSize: 13,
+                      color: Color(0xFF9A7F8A),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
       return;
     }
 
-    if (_gender == null && mainGenders.isEmpty) {
-      _showGenderPicker();
-      return;
-    }
+    final result = await Navigator.push<Map<String, dynamic>>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => TemplatePickerScreen(
+          configuredGenders: _configuredGenders,
+        ),
+      ),
+    );
 
-    if (_gender == null) return;
+    if (result == null || !mounted) return;
+
+    final template = result['template'] as Map<String, dynamic>;
+    final gender = result['gender'] as String;
+    final fields = List<String>.from(template['fields'] ?? []);
 
     final partialClient = ClientModel(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      id: '',
       name: _nameController.text.trim(),
       phone: _phoneController.text.trim(),
-      gender: _gender!,
+      gender: gender,
       notes: _notesController.text.trim().isEmpty
           ? null
           : _notesController.text.trim(),
@@ -186,6 +196,9 @@ class _AddClientScreenState extends State<AddClientScreen> {
       MaterialPageRoute(
         builder: (_) => AddMeasurementsScreen(
           client: partialClient,
+          templateId: template['id'],
+          templateName: template['name'],
+          templateFields: fields,
         ),
       ),
     );
@@ -209,8 +222,7 @@ class _AddClientScreenState extends State<AddClientScreen> {
       backgroundColor: _black,
       body: _loadingConfig
           ? const Center(
-          child: CircularProgressIndicator(
-              color: Color(0xFFD4537E)))
+          child: CircularProgressIndicator(color: Color(0xFFD4537E)))
           : SafeArea(
         child: Column(
           children: [
@@ -221,7 +233,8 @@ class _AddClientScreenState extends State<AddClientScreen> {
                   GestureDetector(
                     onTap: () => Navigator.pop(context),
                     child: Container(
-                      width: 38, height: 38,
+                      width: 38,
+                      height: 38,
                       decoration: BoxDecoration(
                         color: const Color(0xFF2E1F28),
                         borderRadius: BorderRadius.circular(11),
@@ -234,36 +247,20 @@ class _AddClientScreenState extends State<AddClientScreen> {
                     ),
                   ),
                   const SizedBox(width: 14),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'New Client',
-                        style: TextStyle(
-                          fontFamily: 'PlayfairDisplay',
-                          fontSize: 22,
-                          fontWeight: FontWeight.w700,
-                          fontStyle: FontStyle.italic,
-                          color: Colors.white,
-                        ),
-                      ),
-                      if (_gender != null)
-                        Text(
-                          '${_gender![0].toUpperCase()}${_gender!.substring(1)}',
-                          style: const TextStyle(
-                            fontFamily: 'DMSans',
-                            fontSize: 11,
-                            color: Color(0xFFD4537E),
-                          ),
-                        ),
-                    ],
+                  const Text(
+                    'New Client',
+                    style: TextStyle(
+                      fontFamily: 'PlayfairDisplay',
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
+                      fontStyle: FontStyle.italic,
+                      color: Colors.white,
+                    ),
                   ),
                 ],
               ),
             ),
-
             const SizedBox(height: 20),
-
             Expanded(
               child: Container(
                 decoration: const BoxDecoration(
@@ -285,14 +282,11 @@ class _AddClientScreenState extends State<AddClientScreen> {
                         _buildField(
                           controller: _nameController,
                           hint: 'e.g. Adunola Fashola',
-                          validator: (v) =>
-                          v == null || v.isEmpty
+                          validator: (v) => v == null || v.isEmpty
                               ? 'Enter client name'
                               : null,
                         ),
-
                         const SizedBox(height: 16),
-
                         _buildLabel('Phone Number'),
                         const SizedBox(height: 8),
                         _buildField(
@@ -310,9 +304,7 @@ class _AddClientScreenState extends State<AddClientScreen> {
                             return null;
                           },
                         ),
-
                         const SizedBox(height: 16),
-
                         _buildLabel('Notes (optional)'),
                         const SizedBox(height: 8),
                         _buildField(
@@ -320,9 +312,7 @@ class _AddClientScreenState extends State<AddClientScreen> {
                           hint: 'e.g. Prefers loose fits',
                           maxLines: 3,
                         ),
-
                         const SizedBox(height: 32),
-
                         SizedBox(
                           width: double.infinity,
                           height: 52,
@@ -338,7 +328,7 @@ class _AddClientScreenState extends State<AddClientScreen> {
                               ),
                             ),
                             child: const Text(
-                              'Continue to Measurements',
+                              'Continue to Outfit Type',
                               style: TextStyle(
                                 fontFamily: 'DMSans',
                                 fontSize: 16,
@@ -399,8 +389,8 @@ class _AddClientScreenState extends State<AddClientScreen> {
         ),
         filled: true,
         fillColor: _pinkBlush,
-        contentPadding: const EdgeInsets.symmetric(
-            horizontal: 16, vertical: 14),
+        contentPadding:
+        const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide.none,
@@ -415,57 +405,11 @@ class _AddClientScreenState extends State<AddClientScreen> {
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(
-              color: Color(0xFFE85454), width: 1.5),
+          borderSide: const BorderSide(color: Color(0xFFE85454), width: 1.5),
         ),
         focusedErrorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(
-              color: Color(0xFFE85454), width: 1.5),
-        ),
-      ),
-    );
-  }
-}
-
-class _GenderOption extends StatelessWidget {
-  final String label;
-  final String emoji;
-  final Color color;
-  final VoidCallback onTap;
-
-  const _GenderOption({
-    required this.label,
-    required this.emoji,
-    required this.color,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 20),
-        decoration: BoxDecoration(
-          color: color.withOpacity(0.08),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: color.withOpacity(0.3)),
-        ),
-        child: Column(
-          children: [
-            Text(emoji, style: const TextStyle(fontSize: 28)),
-            const SizedBox(height: 8),
-            Text(
-              label,
-              style: TextStyle(
-                fontFamily: 'DMSans',
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: color,
-              ),
-            ),
-          ],
+          borderSide: const BorderSide(color: Color(0xFFE85454), width: 1.5),
         ),
       ),
     );

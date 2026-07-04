@@ -38,12 +38,23 @@ serve(async (req) => {
       );
     }
 
-    const priceListText = prices
-      .map(
-        (p: any) =>
-          `${p.item} (${p.category}): ₦${p.min_price} - ₦${p.max_price} per ${p.unit}`
-      )
-      .join("\n");
+    // Filter out labour costs from the fabric price list shown for fabric ID
+    const fabricPrices = prices.filter((p: any) => p.category !== "labour");
+    const labourPrices = prices.filter((p: any) => p.category === "labour");
+
+    const priceListText = fabricPrices
+          .map(
+            (p: any) =>
+              `${p.item} (${p.category}): ₦${p.min_price} - ₦${p.max_price} per ${p.unit}`
+          )
+          .join("\n");
+
+    const labourListText = labourPrices
+          .map(
+            (p: any) =>
+              `${p.item}: ₦${p.min_price} - ₦${p.max_price} per ${p.unit}`
+          )
+          .join("\n");
 
     const sizeContext = clientSize
       ? `Client's estimated UK size: ${clientSize}`
@@ -51,20 +62,26 @@ serve(async (req) => {
       ? `Client measurements: ${JSON.stringify(measurements)}`
       : "No client size or measurements available — use average sizing for estimates.";
 
-    const prompt = `You are a Nigerian fashion cost estimator for a tailor.
+const prompt = `You are a Nigerian fashion cost estimator for a tailor.
 
-Current Nigerian market prices (use these, do not invent your own):
+Reference Nigerian market prices (use these as your primary source when the material matches):
 ${priceListText}
+
+Reference labour rates:
+${labourListText}
 
 Client gender: ${gender ?? "unknown"}
 ${sizeContext}
 
 Analyse the uploaded dress/outfit photo. Identify:
 1. The style/description of the outfit (e.g. "A-line gown with puffed sleeves")
-2. The main fabric type visible (match it to the closest item in the price list above)
-3. Estimate the yardage needed for this client's size for each material required (main fabric, lining, and any structural materials like boning if visible)
-4. Estimate labour needed (cutting, finishing) using the labour rates provided, as a single flat fee guess
-5. Calculate cost for each item using a price within the given min-max range (use your judgement on quality level based on the photo)
+2. The main fabric type and any secondary materials visible
+3. Estimate the yardage needed for this client's size for each material required
+
+For pricing each material:
+- If the material matches or closely resembles something in the reference price list above, use a price within that range.
+- If the material does NOT match anything in the reference list (e.g. an uncommon fabric not listed), estimate a realistic current Nigerian market price using your own general knowledge, and mark that specific line item's "source" as "estimated" instead of "reference".
+- For labour, use the reference labour rates as a flat fee guess, marked as "source": "reference".
 
 Return ONLY a valid JSON object in this exact structure:
 
@@ -74,7 +91,8 @@ Return ONLY a valid JSON object in this exact structure:
   "expense_items": [
     {
       "description": "e.g. Main fabric (Lace) — 4.5 yards",
-      "amount": 15750
+      "amount": 15750,
+      "source": "reference" or "estimated"
     }
   ],
   "market_checklist": [

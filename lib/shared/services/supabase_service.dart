@@ -1,4 +1,6 @@
+import 'dart:typed_data';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 
 class SupabaseService {
   SupabaseService._();
@@ -23,17 +25,13 @@ class SupabaseService {
   Future<AuthResponse> signUp({
     required String email,
     required String password,
-    required String fullName,
     required String businessName,
-    required String phone,
   }) async {
     return await _client.auth.signUp(
       email: email,
       password: password,
       data: {
-        'full_name': fullName,
         'business_name': businessName,
-        'phone': phone,
       },
     );
   }
@@ -138,6 +136,88 @@ class SupabaseService {
         .eq('user_id', _uid!)
         .maybeSingle();
   }
+  Future<void> seedStarterTemplates(String userId) async {
+    try {
+      await _client.rpc('seed_starter_templates', params: {
+        'p_user_id': userId,
+      });
+      print('DEBUG: Starter templates seeded for $userId');
+    } catch (e) {
+      print('DEBUG: Error seeding templates: $e');
+    }
+  }
+  Future<void> saveConfiguredGenders(List<String> genders) async {
+    if (_uid == null) return;
+    await _client
+        .from('users')
+        .update({'configured_genders': genders})
+        .eq('user_id', _uid!);
+  }
+
+  Future<List<String>> getConfiguredGenders() async {
+    if (_uid == null) return [];
+    final response = await _client
+        .from('users')
+        .select('configured_genders')
+        .eq('user_id', _uid!)
+        .maybeSingle();
+    if (response == null || response['configured_genders'] == null) {
+      return [];
+    }
+    return List<String>.from(response['configured_genders']);
+  }
+  Future<List<Map<String, dynamic>>> getTemplatesForGender(
+      String gender) async {
+    if (_uid == null) return [];
+    final response = await _client
+        .from('measurement_templates')
+        .select()
+        .eq('user_id', _uid!)
+        .eq('gender', gender)
+        .order('created_at', ascending: true);
+    return List<Map<String, dynamic>>.from(response);
+  }
+
+  Future<Map<String, dynamic>?> createTemplate({
+    required String name,
+    required String gender,
+    required List<String> fields,
+  }) async {
+    if (_uid == null) return null;
+    final response = await _client
+        .from('measurement_templates')
+        .insert({
+      'user_id': _uid,
+      'name': name,
+      'gender': gender,
+      'fields': fields,
+      'is_starter': false,
+    })
+        .select()
+        .single();
+    return response;
+  }
+
+  Future<void> updateTemplate({
+    required String templateId,
+    String? name,
+    List<String>? fields,
+  }) async {
+    await _client.from('measurement_templates').update({
+      if (name != null) 'name': name,
+      if (fields != null) 'fields': fields,
+      'updated_at': DateTime.now().toIso8601String(),
+    }).eq('id', templateId);
+  }
+
+  Future<void> deleteTemplate(String templateId) async {
+    await _client
+        .from('measurement_templates')
+        .delete()
+        .eq('id', templateId);
+  }
+
+
 
   // ─── CLIENTS ──────────────────────────────────────────
   Future<List<Map<String, dynamic>>> getClients() async {
@@ -281,4 +361,117 @@ class SupabaseService {
         .delete()
         .eq('id', orderId);
   }
+
+  Future<Map<String, dynamic>> getMetrics() async {
+    if (_uid == null) {
+      return {
+        'totalRevenue': 0.0,
+        'totalProfit': 0.0,
+        'clientCount': 0,
+        'completedOrders': 0,
+        'pendingOrders': 0,
+        'inProgressOrders': 0,
+        'popularTemplate': null,
+      };
+    }
+
+    final orders = await getOrders();
+    final clients = await getClients();
+
+    double totalRevenue = 0;
+    double totalExpenses = 0;
+    int completed = 0;
+    int pending = 0;
+    int inProgress = 0;
+
+    for (final order in orders) {
+      final price = double.tryParse(order['price']?.toString() ?? '') ?? 0;
+      totalRevenue += price;
+
+      final expenseItems = order['expense_items'] as List? ?? [];
+      for (final item in expenseItems) {
+        totalExpenses +=
+            double.tryParse(item['amount']?.toString() ?? '') ?? 0;
+      }
+
+      switch (order['status']) {
+        case 'done':
+          completed++;
+          break;
+        case 'pending':
+          pending++;
+          break;
+        case 'in_progress':
+          inProgress++;
+          break;
+      }
+    }
+
+    // Find most popular template among clients
+    final templateCounts = <String, int>{};
+    for (final client in clients) {
+      final templateName = client['template_name'];
+      if (templateName != null) {
+        templateCounts[templateName] =
+            (templateCounts[templateName] ?? 0) + 1;
+      }
+    }
+
+    String? popularTemplate;
+    int maxCount = 0;
+    templateCounts.forEach((name, count) {
+      if (count > maxCount) {
+        maxCount = count;
+        popularTemplate = name;
+      }
+    });
+
+    return {
+      'totalRevenue': totalRevenue,
+      'totalProfit': totalRevenue - totalExpenses,
+      'clientCount': clients.length,
+      'completedOrders': completed,
+      'pendingOrders': pending,
+      'inProgressOrders': inProgress,
+      'popularTemplate': popularTemplate,
+    };
+  }
+  Future<String?> uploadBusinessLogo(Uint8List bytes) async {
+    if (_uid == null) return null;
+    try {
+      final fileName =
+          '$_uid/logo_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      await _client.storage.from('business-logos').uploadBinary(
+        fileName,
+        bytes,
+        fileOptions: const FileOptions(
+          contentType: 'image/jpeg',
+          upsert: true,
+        ),
+      );
+      final url =
+      _client.storage.from('business-logos').getPublicUrl(fileName);
+      return url;
+    } catch (e) {
+      print('DEBUG: Error uploading logo: $e');
+      return null;
+    }
+  }
+
+  
+  Future<void> updateBusinessProfile({
+    required String businessName,
+    required String state,
+    required String area,
+    String? logoUrl,
+  }) async {
+    if (_uid == null) return;
+    await _client.from('users').update({
+      'business_name': businessName,
+      'state': state,
+      'area': area,
+      if (logoUrl != null) 'business_logo_url': logoUrl,
+    }).eq('user_id', _uid!);
+  }
+
 }

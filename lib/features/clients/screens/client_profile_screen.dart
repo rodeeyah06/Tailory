@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/client_model.dart';
 import '../../orders/models/order_model.dart';
 import '../../orders/screens/add_order_screen.dart';
 import '../../orders/screens/order_detail_screen.dart';
 import '../../../shared/services/supabase_service.dart';
+import 'add_measurements_screen.dart';
 
 class ClientProfileScreen extends StatefulWidget {
   final ClientModel client;
@@ -231,15 +234,108 @@ class _ClientProfileScreenState
                           label: 'Share',
                           icon: Icons.share_outlined,
                           filled: true,
-                          onTap: () {},
+                          onTap: () {
+                            final m = widget.client.measurements ?? {};
+                            final measurements = m.entries
+                                .where((e) => e.value != null)
+                                .map((e) {
+                              final label = e.key
+                                  .split('_')
+                                  .map((w) =>
+                              w[0].toUpperCase() +
+                                  w.substring(1))
+                                  .join(' ');
+                              return '$label: ${e.value}"';
+                            }).join('\n');
+
+                            final sizeText =
+                            widget.client.detectedSize != null
+                                ? '\nSize: UK ${widget.client.detectedSize}'
+                                : '';
+
+                            final templateText =
+                            widget.client.templateName != null
+                                ? '\nOutfit: ${widget.client.templateName}'
+                                : '';
+
+                            final text = '''
+*${widget.client.name}* — Measurements
+Phone: ${widget.client.phone}$sizeText$templateText
+
+$measurements
+
+_Powered by Tailory_''';
+
+                            Share.share(text);
+                          },
                         )),
                     const SizedBox(width: 6),
                     Expanded(
                         child: _ActionBtn(
                           label: 'Edit',
                           icon: Icons.edit_outlined,
-                          onTap: () {},
-                        )),
+                          onTap: () async {
+                            if (widget.client.templateId == null) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                      'No template found for this client'),
+                                  backgroundColor: _pink,
+                                ),
+                              );
+                              return;
+                            }
+
+                            try {
+                              final templateData = await Supabase
+                                  .instance.client
+                                  .from('measurement_templates')
+                                  .select()
+                                  .eq('id', widget.client.templateId!)
+                                  .maybeSingle();
+
+                              if (templateData == null) {
+                                if (mounted) {
+                                  ScaffoldMessenger.of(context)
+                                      .showSnackBar(
+                                    const SnackBar(
+                                      content:
+                                      Text('Template not found'),
+                                      backgroundColor: _pink,
+                                    ),
+                                  );
+                                }
+                                return;
+                              }
+
+                              final fields = List<String>.from(
+                                  templateData['fields'] ?? []);
+
+                              if (!mounted) return;
+
+                              final updated =
+                              await Navigator.push<ClientModel>(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => AddMeasurementsScreen(
+                                    client: widget.client,
+                                    templateId: widget.client.templateId!,
+                                    templateName:
+                                    widget.client.templateName ?? '',
+                                    templateFields: fields,
+                                  ),
+                                ),
+                              );
+
+                              if (updated != null && mounted) {
+                                setState(() {});
+                              }
+                            } catch (e) {
+                              print('DEBUG: Error fetching template: $e');
+                            }
+                          },
+                        )
+                    ),
                     const SizedBox(width: 6),
                     Expanded(
                         child: _ActionBtn(
@@ -279,17 +375,44 @@ class _ClientProfileScreenState
                 CrossAxisAlignment.start,
                 children: [
                   // Measurements header
+                  // Measurements header
                   Row(
                     mainAxisAlignment:
                     MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
-                        'Measurements',
-                        style: TextStyle(
-                          fontFamily: 'PlayfairDisplay',
-                          fontSize: 16,
-                          color: _black,
-                        ),
+                      Row(
+                        children: [
+                          const Text(
+                            'Measurements',
+                            style: TextStyle(
+                              fontFamily: 'PlayfairDisplay',
+                              fontSize: 16,
+                              color: _black,
+                            ),
+                          ),
+                          if (widget.client.templateName != null) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: _pink.withOpacity(0.1),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                    color: _pink.withOpacity(0.3)),
+                              ),
+                              child: Text(
+                                widget.client.templateName!,
+                                style: const TextStyle(
+                                  fontFamily: 'DMSans',
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                  color: _pink,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                       Text(
                         'Updated ${widget.client.createdAt.day}/${widget.client.createdAt.month}/${widget.client.createdAt.year}',

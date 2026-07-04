@@ -8,6 +8,8 @@ class ClientModel {
   final String? detectedSize;
   final DateTime createdAt;
   final Map<String, dynamic>? measurements;
+  final String? templateId;
+  final String? templateName;
 
   const ClientModel({
     required this.id,
@@ -19,6 +21,8 @@ class ClientModel {
     this.detectedSize,
     required this.createdAt,
     this.measurements,
+    this.templateId,
+    this.templateName,
   });
 
   // From Supabase
@@ -39,6 +43,8 @@ class ClientModel {
       measurements: map['measurements'] != null
           ? Map<String, dynamic>.from(map['measurements'])
           : null,
+      templateId: map['template_id'],
+      templateName: map['template_name'],
     );
   }
 
@@ -51,6 +57,8 @@ class ClientModel {
       'gender': gender,
       'detected_size': detectedSize,
       'measurements': measurements,
+      'template_id': templateId,
+      'template_name': templateName,
     };
   }
 
@@ -62,6 +70,8 @@ class ClientModel {
     String? gender,
     String? detectedSize,
     Map<String, dynamic>? measurements,
+    String? templateId,
+    String? templateName,
   }) {
     return ClientModel(
       id: id,
@@ -73,6 +83,8 @@ class ClientModel {
       detectedSize: detectedSize ?? this.detectedSize,
       createdAt: createdAt,
       measurements: measurements ?? this.measurements,
+      templateId: templateId ?? this.templateId,
+      templateName: templateName ?? this.templateName,
     );
   }
 }

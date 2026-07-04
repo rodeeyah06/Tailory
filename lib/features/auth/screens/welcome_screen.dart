@@ -69,6 +69,13 @@ class _WelcomeScreenState extends State<WelcomeScreen>
   void initState() {
     super.initState();
 
+    // Precache all slide images
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final slide in _slides) {
+        precacheImage(AssetImage(slide.imagePath), context);
+      }
+    });
+
     _fadeController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 400),

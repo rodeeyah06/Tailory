@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../models/order_model.dart';
 import '../../../shared/services/supabase_service.dart';
 import '../../clients/models/client_model.dart';
+import '../../../shared/services/notification_service.dart';
 
 class AddOrderScreen extends StatefulWidget {
   final ClientModel client;
@@ -91,8 +92,21 @@ class _AddOrderScreenState extends State<AddOrderScreen> {
             : _notesController.text.trim(),
       );
 
-      if (result != null && mounted) {
-        Navigator.pop(context, OrderModel.fromMap(result));
+      if (result != null) {
+        final order = OrderModel.fromMap(result);
+
+        if (order.dueDate != null) {
+          final notificationId =
+          order.id.hashCode & 0x7FFFFFFF; // ensure positive int
+          await NotificationService.scheduleDueDateNotification(
+            id: notificationId,
+            outfitName: order.outfitName,
+            clientName: order.clientName,
+            dueDate: order.dueDate!,
+          );
+        }
+
+        if (mounted) Navigator.pop(context, order);
       }
     } catch (e) {
       if (mounted) {
